@@ -245,4 +245,52 @@ function draw() {
     ctx.beginPath();
     ctx.moveTo(p.x1, p.y1 + 5);
     ctx.lineTo(p.x2, p.y2 + 5);
-    ctx.stroke
+    ctx.stroke();
+  }
+
+  // Ziel oben auf dem Podest
+  ctx.fillStyle = "#f472b6";
+  ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
+
+  // Donkey Kong oben links
+  ctx.fillStyle = "#92400e";
+  ctx.fillRect(dk.x, dk.y, dk.w, dk.h);
+
+  // Spieler
+  ctx.fillStyle = "#22c55e";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // Fässer
+  ctx.fillStyle = "#f59e0b";
+  for (const b of barrels) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Anzeige
+  ctx.fillStyle = "#fff";
+  ctx.font = "18px monospace";
+  ctx.fillText(`PUNKTE: ${score}`, 20, 26);
+
+  if (statusText) {
+    ctx.font = "19px monospace";
+    ctx.fillStyle = "#facc15";
+    ctx.fillText(statusText, 65, 52);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+loop();
+</script>
+</body>
+</html>
+"""
+
+components.html(dk_html, height=570)
