@@ -18,7 +18,7 @@ dk_html = """
 </style>
 </head>
 <body>
-  <canvas id="game" width="640" height="440"></canvas>
+  <canvas id="game" width="640" height="450"></canvas>
   <div class="controls">
     <button onmousedown="setKey('left', true)" onmouseup="setKey('left', false)" ontouchstart="setKey('left', true)" ontouchend="setKey('left', false)">◀ Links</button>
     <button onmousedown="setKey('right', true)" onmouseup="setKey('right', false)" ontouchstart="setKey('right', true)" ontouchend="setKey('right', false)">Rechts ▶</button>
@@ -32,27 +32,35 @@ dk_html = """
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
+// Schräge Ebenen (y1 = links, y2 = rechts, dir = Rollrichtung der Fässer)
 const platforms = [
-  { x: 40, y: 110, w: 500, h: 12 },
-  { x: 100, y: 205, w: 500, h: 12 },
-  { x: 40, y: 300, w: 500, h: 12 },
-  { x: 20, y: 395, w: 600, h: 14 }
+  { x1: 60, y1: 68,  x2: 240, y2: 68,  dir: 0  }, // Ziel-Podest ganz oben
+  { x1: 20, y1: 112, x2: 560, y2: 142, dir: 1  }, // Ebene 4: fällt nach rechts ab
+  { x1: 80, y1: 232, x2: 620, y2: 202, dir: -1 }, // Ebene 3: fällt nach links ab
+  { x1: 20, y1: 292, x2: 560, y2: 322, dir: 1  }, // Ebene 2: fällt nach rechts ab
+  { x1: 20, y1: 422, x2: 620, y2: 392, dir: -1 }  // Boden: fällt nach links ab
 ];
+
+function getPlatformY(p, x) {
+  const t = (x - p.x1) / (p.x2 - p.x1);
+  return p.y1 + t * (p.y2 - p.y1);
+}
 
 const ladders = [
-  { x: 460, y: 110, w: 24, h: 95 },
-  { x: 160, y: 205, w: 24, h: 95 },
-  { x: 440, y: 300, w: 24, h: 95 }
+  { x: 185, yTop: 68,  yBot: 122 }, // Zum Ziel-Podest
+  { x: 480, yTop: 138, yBot: 210 }, // Ebene 3 -> 4
+  { x: 140, yTop: 228, yBot: 299 }, // Ebene 2 -> 3
+  { x: 490, yTop: 318, yBot: 399 }  // Boden -> Ebene 2
 ];
 
-const goal = { x: 80, y: 78, w: 24, h: 32 };
-const dk = { x: 500, y: 74, w: 34, h: 36 };
+const goal = { x: 100, y: 36, w: 22, h: 32 };
+const dk   = { x: 45,  y: 74, w: 34, h: 36 };
 
 const keys = { left: false, right: false, up: false, down: false };
 let player, barrels, score, statusText, gameOver, barrelTimer;
 
 function resetGame() {
-  player = { x: 50, y: 365, w: 18, h: 28, vx: 0, vy: 0, grounded: true, climbing: false };
+  player = { x: 65, y: 390, w: 18, h: 28, vx: 0, vy: 0, grounded: true, climbing: false };
   barrels = [];
   score = 0;
   statusText = "";
@@ -67,7 +75,7 @@ function setKey(k, state) {
 
 function triggerJump() {
   if (!gameOver && player.grounded && !player.climbing) {
-    player.vy = -7.5;
+    player.vy = -7.6;
     player.grounded = false;
   }
 }
@@ -92,10 +100,10 @@ document.addEventListener("keyup", (e) => {
 
 function spawnBarrel() {
   barrels.push({
-    x: dk.x - 10,
-    y: 94,
+    x: dk.x + dk.w + 8,
+    y: 102,
     r: 9,
-    vx: -2.4,
+    vx: 2.3,
     vy: 0,
     scored: false
   });
@@ -109,22 +117,22 @@ function update() {
   if (gameOver) return;
 
   barrelTimer++;
-  if (barrelTimer >= 165) {
+  if (barrelTimer >= 155) {
     barrelTimer = 0;
     spawnBarrel();
   }
 
-  const onLadder = ladders.some(l =>
-    player.x + player.w > l.x + 2 &&
-    player.x < l.x + l.w - 2 &&
-    player.y + player.h >= l.y &&
-    player.y <= l.y + l.h
+  const centerX = player.x + player.w / 2;
+  const activeLadder = ladders.find(l =>
+    Math.abs(centerX - (l.x + 12)) < 14 &&
+    player.y + player.h >= l.yTop - 4 &&
+    player.y + player.h <= l.yBot + 8
   );
 
-  if (onLadder && (keys.up || keys.down)) {
+  if (activeLadder && (keys.up || keys.down)) {
     player.climbing = true;
     player.vy = 0;
-  } else if (!onLadder) {
+  } else if (!activeLadder) {
     player.climbing = false;
   }
 
@@ -147,47 +155,56 @@ function update() {
 
   player.grounded = false;
   if (!player.climbing && player.vy >= 0) {
+    const footX = player.x + player.w / 2;
+    const prevBottom = player.y + player.h - player.vy;
+    const currBottom = player.y + player.h;
     for (const p of platforms) {
-      const prevBottom = player.y + player.h - player.vy;
-      const currBottom = player.y + player.h;
-      if (player.x + player.w > p.x && player.x < p.x + p.w && prevBottom <= p.y + 4 && currBottom >= p.y) {
-        player.y = p.y - player.h;
-        player.vy = 0;
-        player.grounded = true;
+      if (footX >= p.x1 && footX <= p.x2) {
+        const surfY = getPlatformY(p, footX);
+        if (prevBottom <= surfY + 7 && currBottom >= surfY - 2) {
+          player.y = surfY - player.h;
+          player.vy = 0;
+          player.grounded = true;
+        }
       }
     }
   }
 
-  // Ziel oben links erreicht
+  // Ziel erreicht
   if (overlaps(player.x, player.y, player.w, player.h, goal.x, goal.y, goal.w, goal.h)) {
     score += 500;
     statusText = "GEWONNEN! Klick auf 'Neu' für eine neue Runde.";
     gameOver = true;
   }
 
-  // Fässer bewegen
+  // Fässer rollen & fallen durch
   for (let i = barrels.length - 1; i >= 0; i--) {
     const b = barrels[i];
-    b.vy += 0.32;
+    b.vy += 0.34;
     b.x += b.vx;
     b.y += b.vy;
 
     for (const p of platforms) {
-      if (b.x + b.r > p.x && b.x - b.r < p.x + p.w && b.vy >= 0 && b.y + b.r >= p.y && b.y - b.r < p.y + p.h) {
-        b.y = p.y - b.r;
-        b.vy = 0;
-        if (b.x <= p.x + 6) b.vx = Math.abs(b.vx);
-        if (b.x >= p.x + p.w - 6) b.vx = -Math.abs(b.vx);
+      if (b.x >= p.x1 && b.x <= p.x2 && b.vy >= 0) {
+        const surfY = getPlatformY(p, b.x);
+        const prevBottom = b.y + b.r - b.vy;
+        if (prevBottom <= surfY + 8 && b.y + b.r >= surfY) {
+          b.y = surfY - b.r;
+          b.vy = 0;
+          if (p.dir !== 0) {
+            b.vx = p.dir * 2.4;
+          }
+        }
       }
     }
 
-    // Punkte für Überspringen
-    if (!b.scored && Math.abs((b.x) - (player.x + player.w / 2)) < 12 && player.y + player.h < b.y - b.r) {
+    // Punkte fürs Überspringen
+    if (!b.scored && Math.abs(b.x - (player.x + player.w / 2)) < 12 && player.y + player.h < b.y - b.r) {
       b.scored = true;
       score += 100;
     }
 
-    // Treffer
+    // Kollision mit Spieler
     const closestX = Math.max(player.x, Math.min(b.x, player.x + player.w));
     const closestY = Math.max(player.y, Math.min(b.y, player.y + player.h));
     const dx = b.x - closestX;
@@ -197,7 +214,8 @@ function update() {
       gameOver = true;
     }
 
-    if (b.y > canvas.height + 30) {
+    // Unten links ins Aus rollen
+    if (b.x < -20 || b.y > canvas.height + 30) {
       barrels.splice(i, 1);
     }
   }
@@ -211,64 +229,20 @@ function draw() {
   ctx.strokeStyle = "#38bdf8";
   ctx.lineWidth = 3;
   for (const l of ladders) {
-    ctx.strokeRect(l.x, l.y, l.w, l.h);
-    for (let y = l.y + 12; y < l.y + l.h; y += 14) {
+    ctx.strokeRect(l.x, l.yTop, 24, l.yBot - l.yTop);
+    for (let y = l.yTop + 12; y < l.yBot; y += 14) {
       ctx.beginPath();
       ctx.moveTo(l.x, y);
-      ctx.lineTo(l.x + l.w, y);
+      ctx.lineTo(l.x + 24, y);
       ctx.stroke();
     }
   }
 
-  // Plattformen
-  ctx.fillStyle = "#e11d48";
+  // Schräge Stahlträger
+  ctx.strokeStyle = "#e11d48";
+  ctx.lineWidth = 10;
   for (const p of platforms) {
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-  }
-
-  // Ziel oben links
-  ctx.fillStyle = "#f472b6";
-  ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
-
-  // Donkey Kong
-  ctx.fillStyle = "#92400e";
-  ctx.fillRect(dk.x, dk.y, dk.w, dk.h);
-
-  // Spieler
-  ctx.fillStyle = "#22c55e";
-  ctx.fillRect(player.x, player.y, player.w, player.h);
-
-  // Fässer
-  ctx.fillStyle = "#f59e0b";
-  for (const b of barrels) {
     ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Anzeige
-  ctx.fillStyle = "#fff";
-  ctx.font = "18px monospace";
-  ctx.fillText(`PUNKTE: ${score}`, 20, 32);
-
-  if (statusText) {
-    ctx.font = "20px monospace";
-    ctx.fillStyle = "#facc15";
-    ctx.fillText(statusText, 60, 62);
-  }
-}
-
-function loop() {
-  update();
-  draw();
-  requestAnimationFrame(loop);
-}
-
-resetGame();
-loop();
-</script>
-</body>
-</html>
-"""
-
-components.html(dk_html, height=560)
+    ctx.moveTo(p.x1, p.y1 + 5);
+    ctx.lineTo(p.x2, p.y2 + 5);
+    ctx.stroke
